@@ -1,6 +1,11 @@
 # The node service's hosted tool (docs/tools.md): one entry, `bmo/node_exec`, which runs a command on a hub node
 # through the node's jake hub for a caller whose account owns the node, and answers the command's exit
 # code and output. The hub's control token is read by the executable alone.
+#
+# The entry stands whole with a record holding `room.tools`, a supervisor's, and in the form the `node.run` bundle
+# shows with one holding that bundle, a job's of the worker and the coder roles (agency's `docs/agent-roles.md`,
+# 「The bundles」): the same call, every argument among them, since what a caller may do on which node is the
+# tool's own judgement either way and no capability narrows it.
 
 [tool]
 name = "node-exec"
@@ -20,3 +25,6 @@ input = "input.json"
 output = "output.json"
 hints = { read_only = false, destructive = true, open_world = true }
 capabilities = ["room.tools"]
+
+[entry.bundle."node.run"]
+shown = ["node", "account", "command", "shell", "cwd", "env", "distro", "secrets"]

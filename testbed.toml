@@ -77,7 +77,7 @@ id = "register-tools"
 phase = "after-health"
 command = '''
 set -eu
-bmo pocket put tools/node-exec/.placed --placed --service bmo-node --allow room.tools
+bmo pocket put tools/node-exec/.placed --placed --service bmo-node --allow room.tools --allow node.run
 bmo pocket put tools/nodes/.placed --placed --service bmo-node --allow nodes.manage
 '''
 

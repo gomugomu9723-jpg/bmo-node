@@ -1,10 +1,11 @@
-//! The hosted tool `node-exec` (docs/tools.md): who may run a command on which node, and a command run on a
-//! hub node through its hub, each against a stand-in of agency, the account service's relations, the node service
-//! and the hub on one port.
+//! The hosted tool `node-exec` (docs/tools.md): what its manifest declares, who may run a command on which node,
+//! and a command run on a hub node through its hub, the last two against a stand-in of agency, the account
+//! service's relations, the node service and the hub on one port.
 
 mod approval;
 mod call;
 mod caller;
+mod manifest;
 mod restart;
 mod script;
 mod secrets;
