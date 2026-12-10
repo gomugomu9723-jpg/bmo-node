@@ -1,6 +1,7 @@
 //! The Windows live scripts run in `pwsh` as their roads run them, their queries stood in for (docs/hardware.md,
 //! 「The Windows side」): the first block comes before anything slow, the first reading carries the answers that
-//! came, and a system query that hangs costs only a fresh answer, never the block of every second.
+//! came, and a system query that hangs costs only a fresh answer, never the block of every second. A host
+//! carrying no `pwsh` passes this over (`tests/support/pwsh.rs`).
 
 use std::io::{BufRead, BufReader};
 use std::os::unix::process::CommandExt;
@@ -12,6 +13,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use hardware::windows::{encoded_command, packed_script};
 use regex::Regex;
+
+use crate::support::pwsh;
 
 /// How many readings after the system query hangs the run must still print.
 const AFTER_THE_HANG: usize = 6;
@@ -110,6 +113,10 @@ fn blocks(encoded: &str, end: &str, count: usize) -> Vec<String> {
 
 #[test]
 fn a_windows_run_prints_its_first_block_at_once_and_every_second_though_a_query_hangs() {
+  if pwsh::missing() {
+    return;
+  }
+
   let native = include_str!("../../crates/hardware/probe-files/live-powershell.ps1");
   let roads = [
     // A Windows node's road hands the script packed into a script block of its own.

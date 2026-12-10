@@ -2,7 +2,8 @@
 //! runs a Linux command; bash behind the shell `wsl.exe` hands a WSL command line to first, which expands it once;
 //! and PowerShell as it runs a Windows one, here `pwsh`; each with its temporary folder pointed into a folder of
 //! the test's own. A file's bytes arrive whole, the carrying variable is gone before the command, the folder is
-//! gone after it however the command ends, and the command's status stands.
+//! gone after it however the command ends, and the command's status stands. A host carrying no `pwsh` passes
+//! the PowerShell tests over (`tests/support/pwsh.rs`).
 
 use std::path::Path;
 use std::process::{Command, Output};
@@ -11,6 +12,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use node_exec_tool::script::Script;
 use node_exec_tool::secrets::Carried;
+
+use crate::support::pwsh;
 
 const ID: &str = "0123456789abcdef0123456789abcdef";
 
@@ -203,11 +206,19 @@ fn wsl_removal_takes_a_folder_left() {
 
 #[test]
 fn powershell_writes_the_file_and_removes_it() {
+  if pwsh::missing() {
+    return;
+  }
+
   the_file_arrives_whole_and_the_folder_goes(Script::PowerShell);
 }
 
 #[test]
 fn powershell_keeps_the_command_s_status_however_it_ends() {
+  if pwsh::missing() {
+    return;
+  }
+
   the_command_s_status_stands_and_the_folder_goes_however_it_ends(
     Script::PowerShell,
     &[
@@ -221,5 +232,9 @@ fn powershell_keeps_the_command_s_status_however_it_ends() {
 
 #[test]
 fn powershell_removal_takes_a_folder_left() {
+  if pwsh::missing() {
+    return;
+  }
+
   the_removal_takes_a_folder_left_and_ends_with_0_where_none_is(Script::PowerShell);
 }
