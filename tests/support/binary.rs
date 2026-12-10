@@ -1,8 +1,15 @@
-//! A workspace binary as a test starts it: built once per test binary by the cargo running the tests,
-//! into the target directory and the profile the test binary itself was built in.
+//! A workspace binary as a test starts it: built once per test binary by the cargo running the tests, and
+//! found at the path that cargo itself names.
 //!
 //! Cargo names a binary's path to the tests of its own package only, and every test stands in the root
-//! package, so a test builds the binary it starts and finds it where cargo puts it.
+//! package, so a test builds the binary it starts.
+//!
+//! Where cargo puts what it builds is cargo's own, and the layout differs with the settings it reads: a build
+//! directory set apart from the target directory holds a test binary under the profile's directory, the
+//! package's and a hash of its unit, where a plain build holds it beside the profile's `deps`. So nothing here
+//! reads the target directory or the profile off the test binary's own path: the build is left to the
+//! environment this test binary was built in, which the nested cargo inherits whole, and the path of what it
+//! built is read from the `compiler-artifact` message of its own JSON.
 //!
 //! The build takes the compiler of the toolchain that built the test binary, the `rustc` beside the cargo
 //! that built it. Reached through rustup's proxy instead, `rustc` may honour a toolchain file a dependency
@@ -25,20 +32,20 @@ fn toolchain_rustc() -> Option<PathBuf> {
   rustc.is_file().then_some(rustc)
 }
 
-// The directory the test binary was built into, `<target>/<profile>/deps`, gives the target directory and
-// the profile.
-fn profile_dir() -> PathBuf {
-  let exe = std::env::current_exe().expect("the test binary has a path");
-  let deps = exe.parent().expect("the test binary stands in a directory");
+/// The executable `binary` of a cargo build's JSON, read off the `compiler-artifact` message naming it.
+fn executable(messages: &str, binary: &str) -> Option<PathBuf> {
+  messages.lines().find_map(|line| {
+    let message: serde_json::Value = serde_json::from_str(line).ok()?;
 
-  deps.parent().expect("the deps directory stands in its profile's").to_owned()
-}
+    if message.get("reason")?.as_str()? != "compiler-artifact"
+      || message.get("target")?.get("name")?.as_str()? != binary
+    {
+      return None;
+    }
 
-fn profile(dir: &Path) -> String {
-  match dir.file_name().and_then(|name| name.to_str()) {
-    Some("debug") | None => "dev".to_owned(),
-    Some(name) => name.to_owned(),
-  }
+    // A target built as a library carries no executable, so the binary's own message is the one read.
+    Some(PathBuf::from(message.get("executable")?.as_str()?))
+  })
 }
 
 /// The path of `binary` of the workspace package `package`, built now where this test binary has not
@@ -51,8 +58,6 @@ pub fn built(package: &str, binary: &str) -> PathBuf {
     return path.clone();
   }
 
-  let dir = profile_dir();
-  let target = dir.parent().expect("the profile's directory stands in the target directory");
   let mut cargo = Command::new(env!("CARGO"));
 
   // A compiler the caller names stands; otherwise the toolchain's own.
@@ -62,19 +67,24 @@ pub fn built(package: &str, binary: &str) -> PathBuf {
     cargo.env("RUSTC", rustc);
   }
 
-  let status = cargo
-    .args(["build", "--quiet", "--package", package, "--bin", binary, "--profile"])
-    .arg(profile(&dir))
-    .arg("--target-dir")
-    .arg(target)
+  let done = cargo
+    .args(["build", "--quiet", "--message-format", "json-render-diagnostics"])
+    .args(["--package", package, "--bin", binary])
     .arg("--manifest-path")
     .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))
-    .status()
+    .output()
     .expect("cargo starts");
 
-  assert!(status.success(), "{binary} of {package} did not build");
+  // The diagnostics cargo rendered stand in the failure, since its output is read here and not the test's own.
+  assert!(
+    done.status.success(),
+    "{binary} of {package} did not build: {}",
+    String::from_utf8_lossy(&done.stderr)
+  );
 
-  let path = dir.join(binary);
+  let messages = String::from_utf8(done.stdout).expect("cargo's messages are text");
+  let path = executable(&messages, binary)
+    .unwrap_or_else(|| panic!("cargo names where it built {binary} of {package}"));
 
   built.insert(binary.to_owned(), path.clone());
   path
