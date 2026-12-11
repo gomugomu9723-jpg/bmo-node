@@ -1,10 +1,10 @@
 //! The nodes and the node checks (docs/api.md, 「Nodes」 and 「Node checks」): the list and one node, its
 //! target, the registry's changes and the check, each publishing the node's own events.
 
-use axum::Json;
 use axum::body::Bytes;
 use axum::extract::Path;
 use axum::http::{StatusCode, Uri};
+use axum::{Extension, Json};
 use bmo_node_client::nodes::{
   NewNode, Node, NodeChanges, NodeCheck, NodeCheckAsk, NodePage, NodeRemoveQuery, NodesQuery, RunningWork,
   Target,
@@ -12,7 +12,7 @@ use bmo_node_client::nodes::{
 use node_check::pass::check_nodes;
 use store::nodes::{DEFAULT_LOGIN_SHELL, DEFAULT_SSH_PORT, NodeChanges as StoreChanges, SshLogin};
 
-use super::{Shared, node, settle};
+use super::{Caller, Doing, Shared, let_in, node, node_or_agent, settle};
 use crate::Service;
 use crate::hub_nodes::{self, HubNode};
 use crate::reply::{Answer, Done, Made, Reply, body, query};
@@ -62,8 +62,23 @@ pub async fn one(service: Shared, Path(name): Path<String>) -> Answer<Node> {
   Ok(Json(one_view(&service, &name)?))
 }
 
-pub async fn target(service: Shared, Path(name): Path<String>) -> Answer<Target> {
-  Ok(Json(views::target(&node(&service, &name)?, &service.machine)?))
+/// `GET /nodes/{nodeName}/target`: how the node is reached, whole for the service's own token, and without
+/// the credential's place for a caller reading a node whose `callers` name it (docs/api.md, 「The target」).
+pub async fn target(
+  service: Shared,
+  Path(name): Path<String>,
+  caller: Option<Extension<Caller>>,
+) -> Answer<Target> {
+  let node = node_or_agent(&service, &name)?;
+
+  match caller {
+    Some(Extension(Caller(caller))) => {
+      let_in(&node, &caller, Doing::Target)?;
+
+      Ok(Json(views::caller_target(&node, &service.machine)?))
+    }
+    None => Ok(Json(views::target(&node, &service.machine)?)),
+  }
 }
 
 pub async fn create(service: Shared, bytes: Bytes) -> Made<Node> {

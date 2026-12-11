@@ -9,8 +9,8 @@ can take it as its first entry point through its MCP server, with no other unit 
 grouped by the resource they act on. The service's own token names no caller: any caller holding it calls
 any route but a run or a file transfer, and whether a launch may start on a machine is the caller's own
 policy, read from the fields below. A run and a file transfer are the routes a caller calls as itself, with a
-token of its own the deployment's configuration names (「Runs」, 「File transfer」,
-「Configuration」); no name of a caller is written in the service.
+token of its own the deployment's configuration names, and a node's target the one route it calls either way
+(「Runs」, 「File transfer」, 「The target」, 「Configuration」); no name of a caller is written in the service.
 
 ## Wire format
 
@@ -20,7 +20,8 @@ and refusal a non-2xx status with a body of `code` and `error`, and lists as a p
 What the service adds to it:
 
 - **Every route needs `Authorization: Bearer <token>`,** `GET /health` among them: the configured token on
-  every route but a run or a file transfer, and a caller's own token on those two routes and on no other.
+  every route but a run or a file transfer, and a caller's own token on those two routes and on a node's
+  target, which either token reads, and on no other.
 - **A field written with a question mark** may be null or left out of an answer, and may be left out of a
   request.
 - **A figure is a number in the unit its name says** (`celsius`, `watts`, `mhz`, `usedGb`, `megabytes`,
@@ -112,7 +113,7 @@ its own.
 | `GET /nodes/{nodeName}` | | the node |
 | `PATCH /nodes/{nodeName}` | any of `label`, `role`, `ownership`, `account`, `host`, `user`, `port`, `keyPath`, `shell`; null clears `keyPath`, `role` and `account` | the node; a changed address, port, login account, key or shell clears the last check; a node made `shared` loses its account; the answer carries `runningWork`, `run-to-end`: a run already on the node finishes on the login it went out on, and the change holds from the next run |
 | `DELETE /nodes/{nodeName}` | query `leave?`, `true` to send a hub node's agent a leave first | 204; a leave the hub refuses or cannot be sent is `conflict` with the hub's reason, and nothing is removed. A removed hub node records its agent beside its hub, and the record holds the agent out of the list until it is registered again (`docs/nodes.md`, 「What a node is」). The route is the service token's; the command and the hosted tool confirm a removal before they ask it (`docs/nodes.md`, 「Registering and changing a node」; `docs/tools.md`, 「The node tools」) |
-| `GET /nodes/{nodeName}/target` | | how to reach the node (below) |
+| `GET /nodes/{nodeName}/target` | | how to reach the node, by its name or by the agent a hub node stands for (below); the one route either the service's own token or a caller's own reads |
 | `POST /nodes/{nodeName}/runs` | `account`, `command`, `shell?`, `cwd?`, `env?`, `distro?` | one command run on the node for the caller, answered with its end (「Runs」) |
 | `POST /nodes/{nodeName}/file` | query `account`, `path`, `total`, `checksum`; the body the file's raw bytes | the file written on the node through its hub (「File transfer」) |
 | `GET /nodes/{nodeName}/file` | query `account`, `path` | the file's raw bytes, streamed from the node through its hub (「File transfer」) |
@@ -154,7 +155,15 @@ then
   it; `sshOptions` and `sshArgs` are empty.
 
 The target names where the credential is kept and never the credential. A node whose row lacks a field its
-connection type needs is refused `incomplete`.
+connection type needs is refused `incomplete`. A name no node bears is read as the agent a hub node stands
+for, as a run reads a name (「Runs」).
+
+**A caller reads a target with its own token,** for the node it drives a program on: the node's `callers`
+must name the caller, as on a run, and a node whose do not is `forbidden`, the error naming the node and the
+caller. The reading names no person, so the account service is asked nothing and no `account` is sent. What
+it answers is the target with nothing in it saying where a credential is kept or laying out a login —
+`keyPath`, `hubTokenFile`, `sshOptions` and `sshArgs` are empty — which a caller needs for nothing and would
+reach the node's hub or its login behind the service with. The service's own token reads the whole target.
 
 A hub node is added when its agent attaches to a listed hub (`docs/nodes.md`), or registered first under a
 name of a person's choosing with `hubAddress` and `agentName`: the hub's control address as it is listed, and

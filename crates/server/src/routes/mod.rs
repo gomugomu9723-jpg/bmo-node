@@ -34,8 +34,15 @@ const RUNS: &str = "/nodes/{nodeName}/runs";
 /// The route a caller moves a file on.
 const FILE: &str = "/nodes/{nodeName}/file";
 
-/// The routes a caller calls as itself, with its own token (docs/api.md, 「Wire format」).
+/// The route a caller reads a node's target on, which the service's own token reads as well.
+const TARGET: &str = "/nodes/{nodeName}/target";
+
+/// The routes a caller calls as itself, with its own token alone (docs/api.md, 「Wire format」).
 const AS_CALLER: [&str; 2] = [RUNS, FILE];
+
+/// The routes a caller calls as itself where its own token comes, and the service calls with the service's
+/// (docs/api.md, 「Wire format」).
+const ALSO_CALLER: [&str; 1] = [TARGET];
 
 /// Who a token names: the service's own token names no caller, and a caller's names that caller.
 enum Bearer {
@@ -44,7 +51,7 @@ enum Bearer {
 }
 
 /// The caller a route is called as, named by its own token. The middleware mints it, and only the routes
-/// `AS_CALLER` holds read it.
+/// `AS_CALLER` and `ALSO_CALLER` hold read it.
 #[derive(Clone)]
 pub struct Caller(pub String);
 
@@ -55,6 +62,8 @@ pub enum Doing {
   Run,
   /// One file's bytes moved there (docs/api.md, 「File transfer」).
   File,
+  /// One reading of how the node is reached (docs/api.md, 「The target」).
+  Target,
 }
 
 impl Doing {
@@ -63,6 +72,7 @@ impl Doing {
     match self {
       Self::Run => "make a run",
       Self::File => "move a file",
+      Self::Target => "read its target",
     }
   }
 
@@ -71,6 +81,7 @@ impl Doing {
     match self {
       Self::Run => "a run",
       Self::File => "a file transfer",
+      Self::Target => "a target reading",
     }
   }
 
@@ -79,6 +90,7 @@ impl Doing {
     match self {
       Self::Run => "no run",
       Self::File => "no file transfer",
+      Self::Target => "no target reading",
     }
   }
 }
@@ -122,8 +134,9 @@ async fn no_route() -> Reply {
   Reply::new(ErrorCode::NoRoute, "no route at this method and path")
 }
 
-/// Every route needs a token: a run and a file transfer a caller's own, and every other route the service's
-/// (docs/api.md, 「Wire format」). A path no route answers is let on to the answer saying so.
+/// Every route needs a token: a run and a file transfer a caller's own, a node's target either, and every
+/// other route the service's (docs/api.md, 「Wire format」). A path no route answers is let on to the answer
+/// saying so.
 async fn bearer(State(service): Shared, mut request: Request, next: Next) -> Response {
   let given = request
     .headers()
@@ -146,6 +159,7 @@ async fn bearer(State(service): Shared, mut request: Request, next: Next) -> Res
   };
   let route = request.extensions().get::<MatchedPath>().map(|path| path.as_str().to_owned());
   let as_caller = route.as_deref().is_some_and(|route| AS_CALLER.contains(&route));
+  let also_caller = route.as_deref().is_some_and(|route| ALSO_CALLER.contains(&route));
 
   match (as_caller, bearer) {
     (true, Bearer::Caller(name)) => {
@@ -159,10 +173,16 @@ async fn bearer(State(service): Shared, mut request: Request, next: Next) -> Res
       )
       .into_response();
     }
+    (false, Bearer::Caller(name)) if also_caller => {
+      request.extensions_mut().insert(Caller(name));
+    }
     (false, Bearer::Caller(name)) => {
       return Reply::new(
         ErrorCode::Forbidden,
-        format!("the caller {name}'s token makes a run and moves a file and calls no other route"),
+        format!(
+          "the caller {name}'s token makes a run, moves a file and reads a node's target, and calls no other \
+           route"
+        ),
       )
       .into_response();
     }
@@ -181,7 +201,7 @@ pub async fn let_through(
   account: &str,
   doing: Doing,
 ) -> Result<Reached, Reply> {
-  let node = service.store.node_or_agent(name)?.ok_or_else(|| Reply::no_node(name))?;
+  let node = node_or_agent(service, name)?;
   let named = node.name.clone();
   let name = named.as_str();
 
@@ -278,6 +298,12 @@ async fn owned(service: &Service, node: &str, account: &str, doing: Doing) -> Re
 /// A listed node by its name, or the refusal saying none is.
 fn node(service: &Service, name: &str) -> Result<Node, Reply> {
   service.store.node(name)?.ok_or_else(|| Reply::no_node(name))
+}
+
+/// A listed node by its name, or by the agent a hub node stands for where no node bears the name, as a run
+/// and a file transfer read a name (docs/api.md, 「Runs」); the refusal saying none is otherwise.
+fn node_or_agent(service: &Service, name: &str) -> Result<Node, Reply> {
+  service.store.node_or_agent(name)?.ok_or_else(|| Reply::no_node(name))
 }
 
 /// The node list's events published once a route has moved it.

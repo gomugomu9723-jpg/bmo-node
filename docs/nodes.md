@@ -129,6 +129,10 @@ service's API (`docs/api.md`); nothing else keeps a list of its own.
 - **A node lets a caller make a run or a file transfer on it only where its own `callers` name that caller**
   (`docs/api.md`, 「Runs」 and 「File transfer」). A node naming none takes no caller's run and moves no
   caller's file.
+- **The same list lets a caller read how the node is reached** (`docs/api.md`, 「The target」), which a caller
+  driving a program there reads for the language the node's host takes a command in. It names no person, so
+  that reading is the callers' alone and the account service is asked nothing; the credential's place is left
+  out of it.
 - **A caller is a name the configuration gives a token of its own** (`docs/api.md`, 「Configuration」),
   lowercase letters, digits and hyphens: a unit of the deployment that is not a session, such as a service
   driving a program on a person's PC. Nothing here keeps a list of them or reads any one of them.
@@ -148,7 +152,8 @@ service's API (`docs/api.md`); nothing else keeps a list of its own.
   <caller>[+<caller>…]` sets the whole list, and `--callers none` clears it. No route writes it, so a caller
   holding the service's token cannot let itself onto a node; every route and event shows it.
 - **A node's callers do not pass a run or a file transfer on their own:** the node must also be the person's
-  own node it is made for (「Who reaches a node」).
+  own node it is made for (「Who reaches a node」). A target reading is made for no person and passes on the
+  callers alone.
 
 ## Who reaches a node
 

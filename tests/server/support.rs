@@ -27,6 +27,20 @@ use tokio::task::JoinHandle;
 
 pub const TOKEN: &str = "test-token";
 
+/// A caller with a token of its own, which a node lets on in the tests below.
+pub const GRANTED: (&str, &str) = ("desk-driver", "desk-driver-token");
+
+/// A second caller with a token of its own, which no node lets on.
+pub const OTHER: (&str, &str) = ("other-driver", "other-driver-token");
+
+/// A caller the configuration gives a token of its own.
+pub fn caller((name, token): (&str, &str)) -> Caller {
+  Caller {
+    name: name.into(),
+    token: token.into(),
+  }
+}
+
 /// The variable the stood service reads a process's scope from.
 pub const SCOPE: &str = "TEST_SCOPE";
 
@@ -347,9 +361,28 @@ impl Stood {
     self.answered(Method::DELETE, path, None, StatusCode::NO_CONTENT).await;
   }
 
+  /// A call with a caller's own token that must answer 200, and its JSON.
+  pub async fn as_caller(&self, token: &str, path: &str) -> Value {
+    let (status, answer) = self.ask_with(Some(token), Method::GET, path, None).await;
+
+    assert_eq!(status, StatusCode::OK, "{path}: {answer}");
+    answer
+  }
+
   /// The code a call is refused with, held to the status the code is answered with.
   pub async fn refused(&self, method: Method, path: &str, body: Option<Value>) -> String {
-    let (status, answer) = self.ask(method, path, body).await;
+    self.refused_with(Some(&self.service.token), method, path, body).await
+  }
+
+  /// The same for a call made with `token`, a caller's own among them.
+  pub async fn refused_with(
+    &self,
+    token: Option<&str>,
+    method: Method,
+    path: &str,
+    body: Option<Value>,
+  ) -> String {
+    let (status, answer) = self.ask_with(token, method, path, body).await;
     let code = answer["code"].as_str().unwrap_or_else(|| panic!("{path} was not refused: {answer}"));
     let expected = serde_json::from_value::<bmo_node_client::ErrorCode>(json!(code)).unwrap().status();
 

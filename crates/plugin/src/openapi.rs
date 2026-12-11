@@ -32,9 +32,9 @@ const DESCRIPTION: &str = "The node service: the machines reachable from here an
   A machine carries its readings, tracking and CPU limit; whether a launch may start on it is the caller's \
   own policy, read from these fields. Bodies are JSON with camelCase keys, and times are integers of epoch \
   milliseconds. Every route needs the service's bearer token, but a run and a file transfer, which need a \
-  caller's own token. Every failure and refusal is a non-2xx status \
-  with a body of `code` and `error`. A page is `items` and `more`. Any other method and path is answered \
-  404 `no-route`.";
+  caller's own token, and a node's target, which either token reads. Every failure and refusal is a non-2xx \
+  status with a body of `code` and `error`. A page is `items` and `more`. Any other method and path is \
+  answered 404 `no-route`.";
 
 /// The service's OpenAPI document.
 pub fn openapi() -> Value {
@@ -120,7 +120,7 @@ pub fn openapi() -> Value {
           "type": "http",
           "scheme": "bearer",
           "description": "The service's token, from the caller's own configuration; on a run and on a file \
-            transfer, the caller's own token.",
+            transfer, the caller's own token, which also reads a node's target.",
         },
       },
     },
@@ -469,8 +469,11 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
       "/nodes/{nodeName}/target",
       "nodes",
       "getNodesTarget",
-      "How to reach a node: host, port, user, key, the SSH policy options, and the same spread as SSH \
-       arguments; or the hub, its token file and the agent for a hub node.",
+      "How to reach a node, named by the node or by the agent a hub node stands for: host, port, user, key, \
+       the SSH policy options, and the same spread as SSH arguments; or the hub, its token file and the agent \
+       for a hub node. Read with the service's own token, or with the token of a caller the node's callers \
+       name, which is answered the same target with the key, the hub's token file and the SSH arguments left \
+       out.",
       read::<Target>(generator),
     )
     .at::<String>(generator, "nodeName", NODE)

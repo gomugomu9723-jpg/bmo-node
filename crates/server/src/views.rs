@@ -142,3 +142,17 @@ pub fn target(node: &Node, machine: &Machine) -> Result<Target, Reply> {
 
   Ok(target)
 }
+
+/// The same target as a caller's own token is answered it: nothing in it says where a credential is kept or
+/// lays out a login, neither of which a caller needs and either of which would reach the node's hub or its
+/// login behind the service (docs/api.md, 「The target」).
+pub fn caller_target(node: &Node, machine: &Machine) -> Result<Target, Reply> {
+  let mut target = target(node, machine)?;
+
+  target.key_path = None;
+  target.hub_token_file = None;
+  target.ssh_options = Vec::new();
+  target.ssh_args = Vec::new();
+
+  Ok(target)
+}

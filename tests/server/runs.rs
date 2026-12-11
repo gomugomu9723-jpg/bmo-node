@@ -15,18 +15,15 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use node_server::config::Caller;
 use node_server::relations::Relations;
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 use store::nodes::SshLogin;
 
-use super::support::{Stand, Stood, TOKEN};
+use super::support::{GRANTED, OTHER, Stand, Stood, TOKEN, caller};
 
 const HUB_TOKEN: &str = "hub-control-token";
 const RELATIONS_TOKEN: &str = "relations-token";
-const GRANTED: (&str, &str) = ("desk-driver", "desk-driver-token");
-const OTHER: (&str, &str) = ("other-driver", "other-driver-token");
 const AGENT: &str = "pc-four";
 
 /// One exec the hub was asked: its agent, its bearer and its body.
@@ -108,10 +105,6 @@ async fn stand() -> Ran {
 
   std::fs::write(&relations_token, format!("{RELATIONS_TOKEN}\n")).unwrap();
 
-  let caller = |(name, token): (&str, &str)| Caller {
-    name: name.into(),
-    token: token.into(),
-  };
   let stood = Stand {
     callers: vec![caller(GRANTED), caller(OTHER)],
     relations: Some(Relations {

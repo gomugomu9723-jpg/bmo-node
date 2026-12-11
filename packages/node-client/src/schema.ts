@@ -238,7 +238,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** How to reach a node: host, port, user, key, the SSH policy options, and the same spread as SSH arguments; or the hub, its token file and the agent for a hub node. */
+        /** How to reach a node, named by the node or by the agent a hub node stands for: host, port, user, key, the SSH policy options, and the same spread as SSH arguments; or the hub, its token file and the agent for a hub node. Read with the service's own token, or with the token of a caller the node's callers name, which is answered the same target with the key, the hub's token file and the SSH arguments left out. */
         get: operations["getNodesTarget"];
         put?: never;
         post?: never;
@@ -1868,7 +1868,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description How to reach a node: host, port, user, key, the SSH policy options, and the same spread as SSH arguments; or the hub, its token file and the agent for a hub node. */
+            /** @description How to reach a node, named by the node or by the agent a hub node stands for: host, port, user, key, the SSH policy options, and the same spread as SSH arguments; or the hub, its token file and the agent for a hub node. Read with the service's own token, or with the token of a caller the node's callers name, which is answered the same target with the key, the hub's token file and the SSH arguments left out. */
             200: {
                 headers: {
                     [name: string]: unknown;

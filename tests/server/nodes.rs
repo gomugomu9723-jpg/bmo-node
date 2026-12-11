@@ -4,10 +4,10 @@
 
 use policy::node_states::NodeState;
 use reqwest::{Method, StatusCode};
-use serde_json::json;
+use serde_json::{Value, json};
 use store::nodes::{Checked, SshLogin};
 
-use crate::server::support::Stand;
+use crate::server::support::{GRANTED, OTHER, Stand, Stood, caller};
 
 #[tokio::test]
 async fn every_route_needs_the_token_and_a_path_none_answers_is_no_route() {
@@ -299,6 +299,92 @@ async fn a_node_s_target_is_how_it_is_reached_without_a_credential_and_a_row_mis
   assert_eq!(stood.get("/nodes/box/target").await["shell"], json!("powershell"));
   assert_eq!(stood.refused(Method::GET, "/nodes/far/target", None).await, "incomplete");
   assert_eq!(stood.refused(Method::GET, "/nodes/gone/target", None).await, "not-found");
+}
+
+#[tokio::test]
+async fn a_target_is_read_by_the_name_a_run_reads_a_node_by_so_a_hub_node_answers_to_its_agent_s_name() {
+  let stood = Stand::default().up().await;
+
+  stood
+    .create("/hubs", json!({ "address": "http://hub.example", "tokenFile": "~/hub.env" }))
+    .await;
+  stood.store().add_agent("http://hub.example", "Box_Two").unwrap();
+
+  assert_eq!(stood.get("/nodes/box-two/target").await["agentName"], json!("Box_Two"));
+  assert_eq!(stood.get("/nodes/Box_Two/target").await["nodeName"], json!("box-two"));
+}
+
+/// The service with two callers, a hub node `box` letting the first on, a second hub node letting none on,
+/// and an ssh node letting the first on.
+async fn stand_with_callers() -> Stood {
+  let stood = Stand {
+    callers: vec![caller(GRANTED), caller(OTHER)],
+    ..Stand::default()
+  }
+  .up()
+  .await;
+
+  stood
+    .create("/hubs", json!({ "address": "http://hub.example", "tokenFile": "~/hub.env" }))
+    .await;
+  stood.store().add_agent("http://hub.example", "box").unwrap();
+  stood.store().add_agent("http://hub.example", "shut").unwrap();
+  stood.store().set_callers("box", Some(GRANTED.0.to_owned())).unwrap();
+  stood
+    .create(
+      "/nodes",
+      json!({ "name": "lab", "host": "192.0.2.4", "user": "someone", "keyPath": "~/.ssh/lab" }),
+    )
+    .await;
+  stood.store().set_callers("lab", Some(GRANTED.0.to_owned())).unwrap();
+
+  stood
+}
+
+#[tokio::test]
+async fn a_caller_the_node_lets_on_reads_its_target_with_no_credential_s_place_in_it() {
+  let stood = stand_with_callers().await;
+
+  // A hub node's target carries the hub and the agent, and never the file its control token is kept in,
+  // which the service's own token still reads.
+  let read = stood.as_caller(GRANTED.1, "/nodes/box/target").await;
+
+  assert_eq!(
+    (read["shell"].clone(), read["hubAddress"].clone(), read["agentName"].clone()),
+    (json!("posix"), json!("http://hub.example"), json!("box"))
+  );
+  assert_eq!(read["hubTokenFile"], Value::Null);
+  assert_eq!(stood.get("/nodes/box/target").await["hubTokenFile"], json!("~/hub.env"));
+
+  // An ssh node's target carries its login and never its key or the login laid out with the key in it.
+  let lab = stood.as_caller(GRANTED.1, "/nodes/lab/target").await;
+
+  assert_eq!((lab["host"].clone(), lab["user"].clone()), (json!("192.0.2.4"), json!("someone")));
+  assert_eq!(
+    (lab["keyPath"].clone(), lab["sshOptions"].clone(), lab["sshArgs"].clone()),
+    (Value::Null, json!([]), json!([]))
+  );
+  assert!(!stood.get("/nodes/lab/target").await["sshArgs"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_caller_the_node_does_not_let_on_reads_no_target_and_a_caller_s_token_takes_no_further_route() {
+  let stood = stand_with_callers().await;
+
+  for (token, path, code) in [
+    (OTHER.1, "/nodes/box/target", "forbidden"),
+    (GRANTED.1, "/nodes/shut/target", "forbidden"),
+    (GRANTED.1, "/nodes/gone/target", "not-found"),
+  ] {
+    assert_eq!(stood.refused_with(Some(token), Method::GET, path, None).await, code, "{path}");
+  }
+
+  // Every route past a run, a file transfer and a target stays the service's own, and the refusal says what
+  // a caller's own token does reach.
+  let (status, answer) = stood.ask_with(Some(GRANTED.1), Method::GET, "/nodes", None).await;
+
+  assert_eq!((status, answer["code"].clone()), (StatusCode::FORBIDDEN, json!("forbidden")));
+  assert!(answer["error"].as_str().unwrap().contains("reads a node's target"), "{answer}");
 }
 
 #[tokio::test]
